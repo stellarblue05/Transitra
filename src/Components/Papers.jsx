@@ -1,7 +1,7 @@
 import { useDraggable } from "@dnd-kit/core";
 import React from "react";
 
-function Paper({ p , bringToFront}) {
+function Paper({ p, bringToFront, onOpen }) {
   const { setNodeRef, listeners, attributes, transform, isDragging } =
     useDraggable({ id: p.id });
 
@@ -10,17 +10,18 @@ function Paper({ p , bringToFront}) {
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      className="p-6 bg-yellow-300 border cursor-move absolute select-none"
+      onDoubleClick={onOpen}
+      className="w-[200px] h-[150px] bg-yellow-300 border cursor-grab absolute select-none active:cursor-grabbing"
       style={{
         left: p.x,
         top: p.y,
         transform: transform
           ? `translate(${transform.x}px, ${transform.y}px)`
           : undefined,
-          zIndex: isDragging ? 999 : p.z,
+        zIndex: isDragging ? 999 : p.z,
         boxShadow: isDragging
-          ? "3px 3px 6px rgba(0,0,0,0.4)"
-          : "none",
+          ? "6px 9px 15px rgba(0,0,0,0.3)"
+          : "1px 1px 5px rgba(0,0,0,0.1)",
       }}
       onMouseDown={() => bringToFront(p.id)}
     >
