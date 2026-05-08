@@ -1,6 +1,10 @@
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, Children } from "react";
 import Paper from "../Components/Papers.jsx";
 import Graph from "../Components/Graph.jsx";
+import NPC from "../Components/NPC.jsx";
+import ZoomPaper from "../Object/ZoomPaper.jsx";
+import PC from "../Object/PC.jsx"
+
 import {
   DndContext,
   PointerSensor,
@@ -10,14 +14,22 @@ import {
 import { restrictToParentElement } from "@dnd-kit/modifiers";
 
 const Game = () => {
-  const [graphId, setGraphId] = useState(null);
+  //Graph = Zoom paper open/close
+  const [graph, setGraph] = useState(null);
+
+
   const [score, setScore] = useState(0);
   const [isPrinting, setIsPrinting] = useState(false);
   const [paper, setPaper] = useState([]);
   const [response, setResponse] = useState(null);
   const [streak, setStreak] = useState(0);
   const [npc, setNpc] = useState(null);
-  const [currentStar, setCurrentStar] = useState(null);
+  const [time, setTime] = useState(0);
+
+  const [star, setStar] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const [PC, setPC] = useState(false);
 
   const printerRef = useRef(null);
   const deskContainerRef = useRef(null);
@@ -31,42 +43,17 @@ const Game = () => {
     }),
   );
 
-  function generateStar() {
-    if (isPrinting) return;
-    setIsPrinting(true);
-
-    const starId = Date.now();
-    const correct = Math.random() > 0.5;
-
-    setCurrentStar({ starId, correct });
-
-    const printerPosition = printerRef.current.getBoundingClientRect();
-    const deskoffset = deskContainerRef.current.getBoundingClientRect();
-
-    const newPaper = Array.from({ length: 3 }).map((_, i) => ({
-      id: `${starId}-#${i}`,
-      x: printerPosition.x - deskoffset.x + i * 10,
-      y: printerPosition.y - deskoffset.y + i * 10 - 40,
-      z: i,
-      starId: starId,
-      variant: i,
-    }));
-
-    setPaper([]);
-
-    setPaper(newPaper);
-    setIsPrinting(false);
-  }
-
+  /*
   function CheckAnswer(answer) {
-    if (!currentStar || isPrinting) return;
+    if (!star || isPrinting) return;
 
     setIsPrinting(true);
 
     const correct = answer === currentStar.correct;
-    setResponse(answer === currentStar.correct ? "correct" : "wrong");
+    setResponse(correct ? "correct" : "wrong");
+
     setScore((prev) => (correct ? prev + 1 : Math.max(0, prev - 1)));
-    setStreak((prev) => (answer === currentStar.correct ? prev + 1 : 0));
+    setStreak((prev) => (correct ? prev + 1 : 0));
 
     setNpc((prev) => {
       if (!prev) return null;
@@ -79,6 +66,71 @@ const Game = () => {
       setIsPrinting(false);
     }, 700);
   }
+    */
+
+  function handleButton(ans) {
+    if (!star) return;
+    fetchRandomStar();
+  }
+  async function fetchRandomStar() {
+    setLoading(true);
+
+    try {
+      const res = await fetch("http://localhost:8000/random-star");
+
+      const data = await res.json();
+
+      setStar(data);
+
+      setPaper((prev) => [
+        {
+          id: Date.now(),
+          x: 200,
+          y: 100,
+          z: prev.length + 1,
+          starData: data,
+          type: "raw"
+        },
+        {
+          id: Date.now() + 1,
+          x: 240,
+          y: 140,
+          z: prev.length + 2,
+          starData: data,
+          type: "fold"
+        },
+      ]);
+    } catch (e) {
+      console.error("Error fetching star:", e);
+    }
+
+    setLoading(false);
+  }
+
+
+  function spawnNPC() {
+    const rect = windowRef.current.getBoundingClientRect();
+
+    setNpc({
+      id: Date.now(),
+      stage: "walk",
+      x: 0,
+      y: rect.height * 0.4,
+      data: {
+        correct: Math.random() > 0.5,
+      },
+    });
+  }
+
+  useEffect(() => {
+    if (npc === null) {
+      const t = setTimeout(() => {
+        spawnNPC();
+      }, 500);
+
+      return () => clearTimeout(t);
+    }
+  }, [npc]);
 
   const handleDrop = (e) => {
     const { active, delta } = e;
@@ -97,79 +149,27 @@ const Game = () => {
     });
   };
 
-  function spawnNPC() {
-    const rect = windowRef.current.getBoundingClientRect();
-
-    setNpc({
-      id: Date.now(),
-      stage: "walk",
-      x: -80,
-      y: rect.height * 0.4,
-      data: {
-        correct: Math.random() > 0.5,
-      },
-    });
-  }
-
-  function updateNpc(npc) {
-    if (!npc) return null;
-
-    const next = { ...npc };
-
-    const speed = 3;
-
-    if (npc.stage === "walk") {
-      next.x += speed;
-      if (next.x >= 200) next.stage = "wait";
-    }
-
-    if (npc.stage === "wait") {
-      next.stage = "talk";
-    }
-
-    if (npc.stage === "talk") {
-      //FISH
-    }
-
-    if (npc.stage === "leave") {
-      next.x += speed;
-      if (next.x > 600) return null;
-    }
-
-    return next;
-  }
-
-
-
-  useEffect(() => {
-    let frame;
-
-    const tick = () => {
-      setNpc((prev) => updateNpc(prev));
-      frame = requestAnimationFrame(tick);
-    };
-
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, []);
-
-  useEffect(() => {
-    console.log("NPC:", npc);
-    if (npc === null) {
-      const t = setTimeout(() => {
-        spawnNPC();
-      }, 500);
-
-      return () => clearTimeout(t);
-    }
-  }, [npc]);
-
   //Run on start (temporary)
   useEffect(() => {
-    generateStar();
-    spawnNPC();
+    fetchRandomStar();
   }, []);
 
+  useEffect(() => {
+    let interval;
+
+    if (loading) {
+      interval = setInterval(() => {
+        setTime((prev) => prev + 1);
+      }, 1000);
+    }
+
+    return () => clearInterval(interval);
+  }, [loading]);
+
+  useEffect(() => {
+    console.log(paper);
+    console.log(graph);
+  }, [paper])
   return (
     <div className={`overflow-hidden `}>
       <div className="h-screen w-screen flex flex-col">
@@ -199,13 +199,16 @@ const Game = () => {
             className="h-[80%] bg-teal-300 flex items-center justify-center relative rounded-sm overflow-hidden"
           >
             {npc && (
-              <div
-                className="absolute pointer-events-none"
-                style={{ left: npc.x, top: npc.y }}
-              >
-                <div className="w-16 h-16 bg-blue-400 rounded" />
-              </div>
+              <NPC
+                npc={npc}
+                setNpc={setNpc}
+                windowRef={windowRef}
+                spawnNPC={spawnNPC}
+              />
             )}
+            {loading &&<> <p className="z-100 text-2xl text-white">Loading</p>
+            <p className="z-100">{time}</p></>
+            }
           </div>
 
           <div id="rightWall"></div>
@@ -214,46 +217,51 @@ const Game = () => {
 
         <div
           ref={deskContainerRef}
-          className="bg-purple-300 h-[45%] w-full flex flex-col"
+          className="bg-orange-800 h-[45%] w-full flex flex-col border-3 border-orange-900"
           id="Desk"
         >
           {/*ITEMS*/}
           <div
-            className="grid grid-cols-4 items-center h-[20%] bg-white relative gap-10"
+            className="flex items-end h-[20%] bg-white relative "
             id="items"
           >
-            <div id="Computer">
-              <div className="p-10 h-20 w-20 bg-teal-200 absolute bottom-10"></div>
+            <div id="Computer" className="w-2/6 max-w-[200px] relative">
+              <img src="/img/PC-1.png" alt="" className="inset-0 w-full" style={{imageRendering: "pixelated"}}/>
+              <button className="absolute inset-0 w-full h-full cursor-pointer"> yo </button>
             </div>
             {/* PRINTER */}
             <div
               id="Printer"
               ref={printerRef}
-              className={`${isPrinting ? "bg-gray-400 animate-bounce" : "bg-gray-200"}`}
+              className="w-2/6 max-w-[200px]"
             >
-              Printer
+              {
+                loading || isPrinting ? 
+                <img src="/img/Printer-On-1.png" className="inset-0 w-full" style={{imageRendering: "pixelated"}}/>: 
+                <img src="/img/Printer-Off-1.png" className="inset-0 w-full" style={{imageRendering: "pixelated"}}/>
+              }
             </div>
             <div id="buttons">
               <div className="inset-0 bg-gray-100 h-20 w-30 flex items-center justify-around">
-                {isPrinting ? (
+                {isPrinting || loading ? (
                   ""
                 ) : (
                   <>
                     <button
                       className="bg-green-500 p-5 h-[50px] w-[50px] flex items-center justify-center rounded-full"
                       onClick={() => {
-                        CheckAnswer(true);
+                        handleButton(true);
                       }}
-                      disabled={!currentStar || isPrinting}
+                      disabled={!star || isPrinting || loading}
                     >
                       yup!
                     </button>
                     <button
                       className="bg-red-500 p-5 h-[50px] w-[50px] flex items-center justify-center rounded-full"
                       onClick={() => {
-                        CheckAnswer(false);
+                        handleButton(false);
                       }}
-                      disabled={!currentStar || isPrinting}
+                      disabled={!star || isPrinting || loading}
                     >
                       nah
                     </button>
@@ -280,10 +288,12 @@ const Game = () => {
               <div className="absolute inset-0">
                 {paper.map((p) => (
                   <Paper
+                    star={p.starData}
                     key={p.id}
+                    graphType={p.graphType}
                     p={p}
                     bringToFront={bringToFront}
-                    onOpen={() => setGraphId(p)}
+                    onOpen={() => setGraph(p)}
                   />
                 ))}
               </div>
@@ -292,7 +302,8 @@ const Game = () => {
         </div>
       </div>
 
-      {graphId && <Graph setGraphId={setGraphId} graphId={graphId} />}
+      {graph && <ZoomPaper setGraph={setGraph} star={star} />}
+      {PC && <PC/>}
     </div>
   );
 };

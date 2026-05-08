@@ -1,7 +1,8 @@
 import { useDraggable } from "@dnd-kit/core";
 import React from "react";
+import Graph from "./Graph.jsx";
 
-function Paper({ p, bringToFront, onOpen }) {
+function Paper({ p, star, bringToFront, onOpen ,}) {
   const { setNodeRef, listeners, attributes, transform, isDragging } =
     useDraggable({ id: p.id });
 
@@ -25,7 +26,7 @@ function Paper({ p, bringToFront, onOpen }) {
       }}
       onMouseDown={() => bringToFront(p.id)}
     >
-      Paper {p.id}
+      {star?.name || null}
     </div>
   );
 }

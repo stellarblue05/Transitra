@@ -1,1 +1,9 @@
 @import "tailwindcss";
+
+.h-fit {
+    height: fit-content;
+}
+
+.w-fit{
+    width: fit-content;
+}
